@@ -13,10 +13,12 @@ regions = ["sideband","signal"]
 etabins = ["barrel","endcap"]
 
 def get_m2pbin_boundaries(region, sigtype, etabin):
-    if sigtype==sigtypes[0]:
-        return (1,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,27)
+    if sigtype==sigtypes[0] and etabin==etabins[0]:
+        return (1,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,22,24,27)
+    elif sigtype==sigtypes[0] and etabin==etabins[1]:
+        return (1,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,22,27)
     elif sigtype==sigtypes[1] and etabin==etabins[0]:
-        return (6,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,27)
+        return (6,9,10,11,12,13,14,15,16,17,18,19,20,22,23,27)
     elif sigtype==sigtypes[1] and etabin==etabins[1]:
         return (6,9,10,11,12,13,14,15,16,17,18,19,20,21,27)
 
@@ -38,11 +40,7 @@ bkgworkspacefn="bkgworkspace.root"
 workspacename="w"
 
 # data file names
-#datafilename = "./input/egamma18.root"
-#datafilename = "./input/HISTO_photon2017.root"
-#datafilename = "./input/HISTO_photon2016pre.root"
-#datafilename = "./input/HISTO_photon2016post.root"
-datafilename = "./input/egamma2018full.root"
+datafilename = "./input/summed_full.root"
 
 # luminosity for the dataset
 luminosity=138
@@ -50,10 +48,6 @@ luminosity=138
 # set up the grid of generated points and their corresponding input files
 gengridw = ( (0.5, "0p5"), (0.75, "0p750"), (0.85, "0p850"), (1.0, "1p0"), (2.0, "2p0"), (3.0, "3p0"), (4.0, "4p0") )
 gengridp = ( (500, "500"), (750, "750"), (1000., "1000"), (1500, "1500"), (2500., "2500"), (3000., "3000"))
-genfilenames = [ [""]*len(gengridw) for i in range(len(gengridp))]
-for i in range(len(gengridw)):
-    for j in range(len(gengridp)):
-        genfilenames[j][i]="./input/signal_"+gengridp[j][1]+"_"+gengridw[i][1]+".root"
 
 # omega and phi mass points to run over
 wmasspoints = numpy.linspace(0.85,4.0,8)

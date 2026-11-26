@@ -53,6 +53,7 @@ def main(argv=None):
     parser.add_argument('--fixmasses', nargs=2, metavar=('wmass', 'pmass'),type=float,help="(m_omega, m_phi) This overwrites indexed masses (using imass).")
     parser.add_argument('--region',help='region to run over',choices=files.regions,default=files.regions[0])
     parser.add_argument("--sigtype",help="signal type that we're using",choices=files.sigtypes,default=files.sigtypes[0])
+    parser.add_argument("--suppress-grid-points",help="suppress a particular set of mass points",nargs=2, metavar=('wpoint', 'ppoint'),type=int)
     args=parser.parse_args(argv)
 
     if args.fixmasses is None:
@@ -63,21 +64,35 @@ def main(argv=None):
         wmass = args.fixmasses[0]
         pmass = args.fixmasses[1]
 
+    if args.suppress_grid_points is not None:
+        (wpoint,ppoint)=args.suppress_grid_points
+        gengridw = files.gengridw[:wpoint] + files.gengridw[wpoint + 1:]
+        gengridp = files.gengridp[:ppoint] + files.gengridp[ppoint + 1:]
+    else:
+        gengridw = files.gengridw
+        gengridp = files.gengridp
+
+
+    genfilenames = [ [""]*len(gengridw) for i in range(len(gengridp))]
+    for i in range(len(gengridw)):
+        for j in range(len(gengridp)):
+            if args.sigtype==files.sigtypes[0]:   genfilenames[j][i]="./input/signal_eta/signal_"+gengridp[j][1]+"_"+gengridw[i][1]+".root"
+            elif args.sigtype==files.sigtypes[1]: genfilenames[j][i]="./input/signal_etaprime/EtaPrime_Phi"+gengridp[j][1]+"Omega"+gengridw[i][1]+".root"
         
     print("Creating workspace for m_w="+str(wmass)+" GeV and m_phi="+str(pmass)+" GeV")
     # find the grid points to match up to the chosen omega and phi masses
     txmin=txmax=tymin=tymax=-999.
-    for i in range(len(files.gengridw)-1):
-        for j in range(len(files.gengridp)-1):
-            if files.gengridw[i][0]<=wmass and files.gengridw[i+1][0]>=wmass and files.gengridp[j][0]<=pmass and files.gengridp[j+1][0]>=pmass:
-                txmin=files.gengridw[i][0]
-                txmax=files.gengridw[i+1][0]
-                tymin=files.gengridp[j][0]
-                tymax=files.gengridp[j+1][0]
-                fnA=files.genfilenames[j][i]
-                fnB=files.genfilenames[j][i+1]
-                fnC=files.genfilenames[j+1][i]
-                fnD=files.genfilenames[j+1][i+1]
+    for i in range(len(gengridw)-1):
+        for j in range(len(gengridp)-1):
+            if gengridw[i][0]<=wmass and gengridw[i+1][0]>=wmass and gengridp[j][0]<=pmass and gengridp[j+1][0]>=pmass:
+                txmin=gengridw[i][0]
+                txmax=gengridw[i+1][0]
+                tymin=gengridp[j][0]
+                tymax=gengridp[j+1][0]
+                fnA=genfilenames[j][i]
+                fnB=genfilenames[j][i+1]
+                fnC=genfilenames[j+1][i]
+                fnD=genfilenames[j+1][i+1]
 
     if txmin<0 or txmax<0 or tymin<0 or tymax<0:
         print("Outside the theory bounds")

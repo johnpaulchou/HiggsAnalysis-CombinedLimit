@@ -299,6 +299,8 @@ if __name__ == "__main__":
                 bkguncertaintypull.SetLineColor(0)
                 bkguncertaintypull.Draw("3")
 
+            pvalue=ROOT.TMath.Prob(chisq, ndof)
+            print("pvalue="+str(pvalue))
             chisqstr="#chi^{2}/d.o.f.="+"{0:0.2f}".format(chisq/ndof)
             chisqtxt=ROOT.TLatex()
             chisqtxt.SetTextFont(42)
