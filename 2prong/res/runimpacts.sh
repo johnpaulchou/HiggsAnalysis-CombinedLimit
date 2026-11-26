@@ -1,5 +1,54 @@
 #!/bin/bash
-set -e
+# Launch from the host shell (outside an existing interactive container):
+# nohup ./runimpacts.sh > runimpacts.log 2>&1 < /dev/null &
+# ./runimpacts.sh --check validates the container/environment without fitting.
+set -e -o pipefail
+trap '' HUP
+export PYTHONUNBUFFERED=1
+
+case "${1:-}" in
+  '') mode=run; inside=0 ;;
+  --check) mode=check; inside=0 ;;
+  --inside-run) mode=run; inside=1 ;;
+  --inside-check) mode=check; inside=1 ;;
+  *) echo "Usage: $0 [--check]" >&2; exit 2 ;;
+esac
+
+source /cvmfs/cms.cern.ch/cmsset_default.sh
+if [ "$inside" = 0 ]; then
+  if [ -n "${APPTAINER_CONTAINER:-}${SINGULARITY_CONTAINER:-}" ]; then
+    echo "Launch runimpacts.sh from the host shell, outside your interactive container." >&2
+    exit 2
+  fi
+  script_dir=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+  release=${script_dir%/src/*}
+  echo "Starting runimpacts on $(hostname) at $(date -Is); launcher PID $$"
+  # Preserve original CMSSW paths as well as the /work mapping.
+  # Start from a directory that exists in the container.
+  cd /tmp
+  exec bash -e "$(command -v cmssw-el7)" -B "$release:/work" -B "$release:$release" --command-to-run \
+    "exec bash /work/src/HiggsAnalysis/CombinedLimit/2prong/res/runimpacts.sh --inside-$mode"
+fi
+
+cd /work/src
+eval "$(scram runtime -sh)"
+export PYTHONPATH="/work/python:${PYTHONPATH:-}"
+export LD_LIBRARY_PATH="/work/lib/slc7_amd64_gcc12:${LD_LIBRARY_PATH:-}"
+cd /work/src/HiggsAnalysis/CombinedLimit/2prong/res
+if [ "$mode" = check ]; then
+  for command in combine combineTool.py text2workspace.py plotImpacts.py plotGof.py; do
+    command -v "$command"
+  done
+  python3 -u - <<'CHECK_PY'
+import ROOT
+assert ROOT.gSystem.Load('libHiggsAnalysisCombinedLimit') >= 0
+print('Container and CMSSW environment check passed; no fits launched.', flush=True)
+CHECK_PY
+  exit 0
+fi
+
+echo "Running fits in $PWD on $(hostname) at $(date -Is)"
+
 
 # Set an override to "min,max"; an empty value uses the default.
 # Each range applies to all three cards for that signal type and mass.
@@ -64,3 +113,5 @@ combine -M FitDiagnostics newcard.root -m 125 -n "_postfit_${name}" \
   > "$postfit_dir/fit.log" 2>&1
 done
 done
+
+echo "runimpacts completed at $(date -Is)"
