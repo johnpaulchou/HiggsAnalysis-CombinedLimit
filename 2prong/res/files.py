@@ -14,7 +14,7 @@ etabins = ["barrel","endcap"]
 
 def get_m2pbin_boundaries(region, sigtype, etabin):
     if sigtype==sigtypes[0] and etabin==etabins[0]:
-        return (1,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,22,24,27)
+        return (1,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,22,27)
     elif sigtype==sigtypes[0] and etabin==etabins[1]:
         return (1,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,22,27)
     elif sigtype==sigtypes[1] and etabin==etabins[0]:
@@ -50,8 +50,8 @@ gengridw = ( (0.5, "0p5"), (0.75, "0p750"), (0.85, "0p850"), (1.0, "1p0"), (2.0,
 gengridp = ( (500, "500"), (750, "750"), (1000., "1000"), (1500, "1500"), (2500., "2500"), (3000., "3000"))
 
 # omega and phi mass points to run over
-wmasspoints = numpy.linspace(0.85,4.0,8)
-pmasspoints = numpy.linspace(600.,3000,20)
+wmasspoints = numpy.linspace(0.5,4.0,50)
+pmasspoints = numpy.linspace(500.,3000,100)
 npoints = len(wmasspoints)*len(pmasspoints)
 
 # convert a single index into a wmassindex and a pmassindex

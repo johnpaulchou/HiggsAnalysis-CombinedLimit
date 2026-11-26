@@ -177,7 +177,8 @@ def main(argv=None):
                 label = "bin"+str(binindex)+etabin+syst
                 boundaries=files.get_m2pbin_boundaries(args.region, args.sigtype, etabin)
                 projy=morphhist.ProjectionY("_py"+label,boundaries[binindex],boundaries[binindex+1]-1)
-                projy_crop=files.crop_first_bins_variable(projy,7)
+                first_fit_bin = projy.GetXaxis().FindFixBin(520.0)
+                projy_crop=files.crop_first_bins_variable(projy,first_fit_bin-1)
                 
                 accnum = projy_crop.Integral(1,projy_crop.GetXaxis().GetNbins())
                 accden = morphhist.Integral(1,morphhist.GetXaxis().GetNbins(),1,morphhist.GetYaxis().GetNbins())

@@ -37,8 +37,9 @@ if __name__ == "__main__":
             label = "bin"+str(binindex)+etabin
             datahist1d = datahist2d.ProjectionY("_py"+label,boundaries[binindex],boundaries[binindex+1]-1)
 
-            # crop 1 bin (this is to get it to adjust to the 520 starting point
-            datahist1d_crop=files.crop_first_bins_variable(datahist1d, 1)
+            # crop bins to get to the 520 starting point
+            first_fit_bin = datahist1d.GetXaxis().FindFixBin(520.0)
+            datahist1d_crop = files.crop_first_bins_variable(datahist1d, first_fit_bin - 1)
             
             datanorm=datahist1d_crop.Integral(1,datahist1d_crop.GetNbinsX())
 
