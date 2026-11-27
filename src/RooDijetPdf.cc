@@ -2,6 +2,7 @@
 #include "RooFit.h"
 
 #include "../interface/RooDijetPdf.h"
+#include <cmath>
 
 using namespace std;
 using namespace RooFit;
@@ -10,6 +11,10 @@ ClassImp(RooDijetAbsPdf)
 ClassImp(RooDijet1Pdf)
 ClassImp(RooDijet2Pdf)
 ClassImp(RooDijet3Pdf)
+ClassImp(Roo3DijetAbsPdf)
+ClassImp(Roo3Dijet1Pdf)
+ClassImp(Roo3Dijet2Pdf)
+ClassImp(Roo3Dijet3Pdf)
 //---------------------------------------------------------------------------
 Double_t RooDijet1Pdf::evaluate() const
 {
@@ -47,3 +52,30 @@ Double_t RooDijet3Pdf::evaluate() const
 
 //---------------------------------------------------------------------------
 
+
+//---------------------------------------------------------------------------
+Double_t Roo3Dijet1Pdf::evaluate() const
+{
+  if (_sqrts <= 0.0) return 0.0;
+  const Double_t z = _x/_sqrts;
+  if (z <= 0.0) return 0.0;
+  const Double_t logz = std::log(z);
+  return std::exp(_p1*std::log1p(z) + _p2*logz + _p3*logz*logz);
+}
+
+Double_t Roo3Dijet2Pdf::evaluate() const
+{
+  if (_sqrts <= 0.0) return 0.0;
+  const Double_t z = _x/_sqrts;
+  if (z <= 0.0) return 0.0;
+  return std::exp(_p1*std::log(z) + _p2*std::sqrt(z) + _p3*z);
+}
+
+Double_t Roo3Dijet3Pdf::evaluate() const
+{
+  if (_sqrts <= 0.0) return 0.0;
+  const Double_t z = _x/_sqrts;
+  if (z <= 0.0 || z >= 1.0) return 0.0;
+  const Double_t logz = std::log(z);
+  return std::exp(_p1*std::log1p(-std::sqrt(z)) + _p2*logz + _p3*logz*logz);
+}

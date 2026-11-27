@@ -220,6 +220,10 @@
   <class name="RooDijet1Pdf" /> 
   <class name="RooDijet2Pdf" /> 
   <class name="RooDijet3Pdf" /> 
+  <class name="Roo3DijetAbsPdf" />
+  <class name="Roo3Dijet1Pdf" />
+  <class name="Roo3Dijet2Pdf" />
+  <class name="Roo3Dijet3Pdf" />
   <class name="RooMomentMorphFuncNDFix" />
   <class name="RooMomentMorphFuncNDFix::Grid2" />
   <class name="RooHistSplinePdf" />

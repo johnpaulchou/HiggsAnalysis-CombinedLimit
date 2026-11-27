@@ -74,5 +74,62 @@ class RooDijet3Pdf : public RooDijetAbsPdf
 };
 
 
+// Three-shape-parameter versions; p1=a, p2=b, p3=c and z=x/sqrts.
+// Parameter ranges and monotonicity constraints are configured by the fit.
+class Roo3DijetAbsPdf : public RooDijetAbsPdf
+{
+ public:
+  Roo3DijetAbsPdf() {}
+
+  Roo3DijetAbsPdf(const char *name, const char *title,
+                 RooAbsReal& x, RooAbsReal& p1, RooAbsReal& p2,
+                 RooAbsReal& p3, RooAbsReal& sqrts) :
+    RooDijetAbsPdf(name, title, x, p1, p2, sqrts),
+    _p3("p3", "p3", this, p3) {}
+
+  Roo3DijetAbsPdf(const Roo3DijetAbsPdf& other, const char* name=0) :
+    RooDijetAbsPdf(other, name), _p3("p3", this, other._p3) {}
+
+  virtual ~Roo3DijetAbsPdf() {}
+
+ protected:
+  RooRealProxy _p3;
+  Double_t evaluate() const override=0;
+  ClassDefOverride(Roo3DijetAbsPdf,1)
+};
+
+// Plus-dijet: (1+z)^p1 * z^(p2+p3*log(z)).
+class Roo3Dijet1Pdf : public Roo3DijetAbsPdf
+{
+ public:
+  using Roo3DijetAbsPdf::Roo3DijetAbsPdf;
+  TObject* clone(const char* newname) const override { return new Roo3Dijet1Pdf(*this,newname); }
+ protected:
+  Double_t evaluate() const override;
+  ClassDefOverride(Roo3Dijet1Pdf,1)
+};
+
+// Square-root power-exponential: z^p1 * exp(p2*sqrt(z)+p3*z).
+class Roo3Dijet2Pdf : public Roo3DijetAbsPdf
+{
+ public:
+  using Roo3DijetAbsPdf::Roo3DijetAbsPdf;
+  TObject* clone(const char* newname) const override { return new Roo3Dijet2Pdf(*this,newname); }
+ protected:
+  Double_t evaluate() const override;
+  ClassDefOverride(Roo3Dijet2Pdf,1)
+};
+
+// Square-root dijet: (1-sqrt(z))^p1 * z^(p2+p3*log(z)).
+class Roo3Dijet3Pdf : public Roo3DijetAbsPdf
+{
+ public:
+  using Roo3DijetAbsPdf::Roo3DijetAbsPdf;
+  TObject* clone(const char* newname) const override { return new Roo3Dijet3Pdf(*this,newname); }
+ protected:
+  Double_t evaluate() const override;
+  ClassDefOverride(Roo3Dijet3Pdf,1)
+};
+
 //---------------------------------------------------------------------------
 #endif
