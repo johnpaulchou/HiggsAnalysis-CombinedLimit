@@ -112,26 +112,37 @@ def main(argv=None):
 
     if args.sigtype==files.sigtypes[0]: tempname="plots/recomass"
     elif args.sigtype==files.sigtypes[1]: tempname="plots/recomassprime"
-        
-    # interpolate the acceptance*efficiency
-    accA=getAcc(fnA, (tempname+'_barrel',tempname+'_endcap'), "plots/cutflow")
-    accB=getAcc(fnB, (tempname+'_barrel',tempname+'_endcap'), "plots/cutflow")
-    accC=getAcc(fnC, (tempname+'_barrel',tempname+'_endcap'), "plots/cutflow")
-    accD=getAcc(fnD, (tempname+'_barrel',tempname+'_endcap'), "plots/cutflow")
-    z5=(accC-accA)/(tymax-tymin)*pmass+(accA*tymax-accC*tymin)/(tymax-tymin)
-    z6=(accD-accB)/(tymax-tymin)*pmass+(accB*tymax-accD*tymin)/(tymax-tymin)
-    acc=(z6-z5)/(txmax-txmin)*wmass+(z5*txmax-z6*txmin)/(txmax-txmin)
-    acceff=ROOT.RooRealVar("acceff","interpolated acceptance*efficiency",acc)
-    acceff.setConstant(True)
-    print("The interpolated acc*eff is "+str(acceff.getValV()))
-    
-    # create label for output workspace
-    fileout = ROOT.TFile(files.sigworkspacefn,"RECREATE")
-    w = ROOT.RooWorkspace("w","w")
 
-    # loop over systematic sources
+    # Interpolate nominal acceptance separately for each category.
+    acceff_by_eta = {}
+
+    for etabin in files.etabins:
+        histnames = (tempname + '_' + etabin,)
+
+        accA = getAcc(fnA, histnames, "plots/cutflow")
+        accB = getAcc(fnB, histnames, "plots/cutflow")
+        accC = getAcc(fnC, histnames, "plots/cutflow")
+        accD = getAcc(fnD, histnames, "plots/cutflow")
+
+        z5 = ((accC - accA) / (tymax - tymin) * pmass
+              + (accA * tymax - accC * tymin) / (tymax - tymin))
+        z6 = ((accD - accB) / (tymax - tymin) * pmass
+              + (accB * tymax - accD * tymin) / (tymax - tymin))
+        acc = ((z6 - z5) / (txmax - txmin) * wmass
+               + (z5 * txmax - z6 * txmin) / (txmax - txmin))
+
+        acceff = ROOT.RooRealVar(
+            "acceff_" + etabin, "Interpolated category acceptance", acc)
+        acceff.setConstant(True)
+        acceff_by_eta[etabin] = acceff
+
+    # Create the output file and workspace.
+    fileout = ROOT.TFile(files.sigworkspacefn, "RECREATE")
+    w = ROOT.RooWorkspace("w", "w")
+
+    # Loop over systematic sources.
     for syst in files.systs:
-
+        
         # loop over eta regions
         for etabin in files.etabins:
 
@@ -187,7 +198,7 @@ def main(argv=None):
                 sliceacc = ROOT.RooRealVar("sliceacc_"+label,"acceptance in a given slice",accnum/accden)
                 sliceacc.setConstant(True)
                 print("The slice acceptance for "+label+" is "+str(sliceacc.getValV()))
-                norm = ROOT.RooProduct("sigpdf_"+label+"_norm", "Normalisation of signal", ROOT.RooArgList(xsec,acceff,sliceacc))
+                norm = ROOT.RooProduct("sigpdf_"+label+"_norm", "Normalisation of signal", ROOT.RooArgList(xsec, acceff_by_eta[etabin], sliceacc))
                 getattr(w,"import")(sigpdf1d)
                 getattr(w,"import")(norm)
 

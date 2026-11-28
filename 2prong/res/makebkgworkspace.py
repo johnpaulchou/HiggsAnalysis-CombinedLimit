@@ -1,9 +1,164 @@
 #!/bin/env python3
 
+import os
+import json
+import tempfile
+import numpy as np
 import ROOT
 import files
 import argparse
 import common.common as common
+
+# All three PDFs are exponential families, log f = theta . features(x).
+# Fit their moment equations first, then use local Fisher coordinates in RooFit.
+# The matrices are fixed during RooFit/Combine fits and saved in the workspace.
+REFERENCE_SEEDS = {1: (-40., -6., -0.6),
+                   2: (2., -55., -10.),
+                   3: (20., -6., -0.7)}
+
+
+def background_features(kind, mass, energy):
+    x = np.asarray(mass, dtype=float) / energy
+    if np.any((x <= 0.) | (x >= 1.)):
+        raise ValueError("Background fit requires 0 < mass/sqrts < 1")
+    logx = np.log(x)
+    if kind == 1:
+        return np.column_stack((np.log1p(x), logx, logx**2))
+    if kind == 2:
+        return np.column_stack((np.log(x / 0.1),
+                                np.sqrt(x) - np.sqrt(0.1), x - 0.1))
+    if kind == 3:
+        return np.column_stack((np.log1p(-np.sqrt(x)), logx, logx**2))
+    raise ValueError("Unknown background function")
+
+
+def fisher_directions(features, probabilities, nevents):
+    centered = features - probabilities @ features
+    design = np.sqrt(nevents * probabilities)[:, None] * centered
+    _, singular, vt = np.linalg.svd(design, full_matrices=False)
+    if singular[-1] <= 1.e-12 * singular[0]:
+        raise RuntimeError("Numerically singular background curvature")
+    return vt.T / singular[None, :]
+
+
+def fit_reference(kind, histogram, observable, energy):
+    """Solve the continuous-normalizer, bin-center RooDataHist shape NLL.
+
+    Quadrature supplies analytic gradient/curvature. No covariance from a
+    potentially failed raw-coefficient RooFit fit enters this calculation.
+    """
+    axis = histogram.GetXaxis()
+    edges = np.array([axis.GetBinLowEdge(1)] +
+                     [axis.GetBinUpEdge(i) for i in range(1, histogram.GetNbinsX()+1)])
+    counts = np.array([histogram.GetBinContent(i)
+                       for i in range(1, histogram.GetNbinsX()+1)])
+    if np.any(counts < 0.) or counts.sum() <= 0.:
+        raise ValueError("Background reference needs nonnegative, nonempty data")
+    if not np.allclose([edges[0], edges[-1]],
+                       [observable.getMin(), observable.getMax()], atol=1.e-6):
+        raise ValueError("Histogram and observable fit ranges disagree")
+    nevents = counts.sum()
+    midpoint, halfwidth = (edges[:-1]+edges[1:])/2., np.diff(edges)/2.
+    nodes, weights = np.polynomial.legendre.leggauss(24)
+    masses = (midpoint[:, None] + halfwidth[:, None]*nodes).ravel()
+    integration_weights = (halfwidth[:, None]*weights).ravel()
+    quadphi = background_features(kind, masses, energy)
+    datphi = background_features(kind, midpoint, energy)
+    theta_seed = np.array(REFERENCE_SEEDS[kind])
+    offset = quadphi @ theta_seed + np.log(integration_weights)
+
+    def probability(logweights):
+        largest = logweights.max()
+        shifted = np.exp(logweights-largest)
+        total = shifted.sum()
+        return largest+np.log(total), shifted/total
+
+    _, initial_probabilities = probability(offset)
+    directions = fisher_directions(quadphi, initial_probabilities, nevents)
+    # Centering the features removes irrelevant constant pieces of log f.
+    mean = initial_probabilities @ quadphi
+    quadbasis = (quadphi-mean) @ directions
+    databasis = (datphi-mean) @ directions
+    target = counts @ databasis
+    q = np.zeros(3)
+
+    def evaluate(coordinates):
+        logz, probabilities = probability(offset + quadbasis @ coordinates)
+        avg = probabilities @ quadbasis
+        centered = quadbasis-avg
+        curvature = nevents * centered.T @ (probabilities[:, None]*centered)
+        gradient = nevents*avg-target
+        return nevents*logz-target@coordinates, gradient, curvature, probabilities
+
+    for iteration in range(100):
+        objective, gradient, curvature, probabilities = evaluate(q)
+        step = np.linalg.solve(curvature, gradient)
+        edm = float(gradient @ step / 2.)
+        if edm < 0. or not np.isfinite(edm):
+            raise RuntimeError("Invalid reference-fit curvature")
+        if edm < 1.e-9:
+            break
+        alpha = 1.
+        for _ in range(40):
+            trial = q-alpha*step
+            if evaluate(trial)[0] <= objective-1.e-4*alpha*(gradient@step)+1.e-9:
+                q = trial
+                break
+            alpha *= 0.5
+        else:
+            raise RuntimeError("Background reference line search failed")
+    else:
+        raise RuntimeError("Background reference fit did not converge")
+
+    theta = theta_seed + directions @ q
+    L = fisher_directions(quadphi, probabilities, nevents)
+    return theta, L, {"reference_edm": edm, "reference_iterations": iteration+1}
+
+
+def make_conditioned_background(kind, label, histogram, data, observable, energy):
+    name = "model_bkg_f%d_%s" % (kind, label)
+    theta, L, metadata = fit_reference(kind, histogram, observable, energy.getVal())
+    q = [ROOT.RooRealVar(name+"_q%d" % (j+1), "Fisher coordinate", 0., -15., 15.)
+         for j in range(3)]
+    for parameter in q:
+        parameter.setError(1.)
+    arguments = ROOT.RooArgList(*q)
+    coefficients = []
+    for i in range(3):
+        expression = "(%.17g)" % theta[i] + "".join(
+            "+(%.17g)*@%d" % (L[i, j], j) for j in range(3))
+        coefficients.append(ROOT.RooFormulaVar(
+            name+"_coefficient%d" % (i+1), expression, arguments))
+    pdf_class = getattr(ROOT, "Roo3Dijet%dPdf" % kind)
+    pdf = pdf_class(name, name, observable, *coefficients, energy)
+    cfg = ROOT.RooNumIntConfig(ROOT.RooAbsReal.defaultIntegratorConfig())
+    # Raw exponential normalizers can be far smaller than 1e-12.
+    # Keep the absolute tolerance from overriding relative precision.
+    cfg.setEpsAbs(1.e-300)
+    cfg.setEpsRel(1.e-11)
+    pdf.setIntegratorConfig(cfg)
+    result = pdf.fitTo(data, ROOT.RooFit.Save(True),
+                       ROOT.RooFit.Minimizer("Minuit2", "minimize"),
+                       ROOT.RooFit.Strategy(2), ROOT.RooFit.SumW2Error(True),
+                       ROOT.RooFit.PrintLevel(-1))
+    history = [(result.statusLabelHistory(i), result.statusCodeHistory(i))
+               for i in range(result.numStatusHistory())]
+    healthy = (result.status() == 0 and result.covQual() == 3 and
+               np.isfinite(result.edm()) and result.edm() < 1.e-3 and
+               all(code == 0 for _, code in history) and
+               all(abs(parameter.getVal()) < 14.5 for parameter in q))
+    metadata.update(reference_coefficients=theta.tolist(), directions=L.tolist(),
+                    status=int(result.status()), covQual=int(result.covQual()),
+                    edm=float(result.edm()), history=history,
+                    q=[parameter.getVal() for parameter in q],
+                    q_errors=[parameter.getError() for parameter in q])
+    print("BACKGROUND_REFERENCE", name, json.dumps(metadata), flush=True)
+    if not healthy:
+        raise RuntimeError("Unhealthy background fit: %s; see BACKGROUND_REFERENCE" % name)
+    return {"pdf": pdf, "result": result, "q": q,
+            "coefficients": coefficients, "arguments": arguments,
+            "config": cfg, "metadata": metadata}
+
 
 ###############################################################
 # start of the "main" function
@@ -17,7 +172,7 @@ if __name__ == "__main__":
     args=parser.parse_args()
     
     # open the file and create the workspace
-    fileout = ROOT.TFile(files.bkgworkspacefn, "RECREATE")
+    reference_metadata = {}
     w = ROOT.RooWorkspace(files.workspacename,files.workspacename)
 
     # loop over eta bins
@@ -46,23 +201,17 @@ if __name__ == "__main__":
             # convert histogram into a RooDataHist
             dataHist = ROOT.RooDataHist("dataHist_"+label, "dataHist", files.m2pg, datahist1d_crop)
 
-            strategy=2
-            # set up the three background function models
-            p1 = ROOT.RooRealVar("p1_"+label,"p1",5,0,100)
-            p2 = ROOT.RooRealVar("p2_"+label,"p2",-1,-5,0)
-            sqrts = ROOT.RooRealVar("sqrts","sqrts",13000.)
-            f1 = ROOT.RooDijet1Pdf("model_bkg_f1_"+label,"f1",files.m2pg,p1,p2,sqrts)
-            p3 = ROOT.RooRealVar("p3_"+label,"p3",-5,-200,0)
-            p4 = ROOT.RooRealVar("p4_"+label,"p4",-1,-20,0)
-            f2 = ROOT.RooDijet2Pdf("model_bkg_f2_"+label,"f2",files.m2pg,p3,p4,sqrts)
-            p5 = ROOT.RooRealVar("p5_"+label,"p5",5,-100,100)
-            p6 = ROOT.RooRealVar("p6_"+label,"p6",-1,-5,5)
-            f3 = ROOT.RooDijet3Pdf("model_bkg_f3_"+label,"f3",files.m2pg,p5,p6,sqrts)
-
-            # perform some initial fits
-            r1=f1.fitTo(dataHist, ROOT.RooFit.Save(True),ROOT.RooFit.Minimizer("Minuit2","minimize"), ROOT.RooFit.Strategy(strategy),ROOT.RooFit.SumW2Error(True), ROOT.RooFit.PrintLevel(-1))
-            r2=f2.fitTo(dataHist, ROOT.RooFit.Save(True),ROOT.RooFit.Minimizer("Minuit2","minimize"), ROOT.RooFit.Strategy(strategy),ROOT.RooFit.SumW2Error(True), ROOT.RooFit.PrintLevel(-1))
-            r3=f3.fitTo(dataHist, ROOT.RooFit.Save(True),ROOT.RooFit.Minimizer("Minuit2","minimize"), ROOT.RooFit.Strategy(strategy),ROOT.RooFit.SumW2Error(True), ROOT.RooFit.PrintLevel(-1))
+            sqrts = ROOT.RooRealVar("sqrts", "sqrts", 13000.)
+            sqrts.setConstant(True)
+            conditioned = {
+                kind: make_conditioned_background(
+                    kind, label, datahist1d_crop, dataHist, files.m2pg, sqrts)
+                for kind in (1, 2, 3)
+            }
+            f1, f2, f3 = [conditioned[kind]["pdf"] for kind in (1, 2, 3)]
+            r1, r2, r3 = [conditioned[kind]["result"] for kind in (1, 2, 3)]
+            for kind in (1, 2, 3):
+                reference_metadata[conditioned[kind]["pdf"].GetName()] = conditioned[kind]["metadata"]
 
             # create multiPDF
             cat = ROOT.RooCategory("pdfindex_"+label,
@@ -94,9 +243,22 @@ if __name__ == "__main__":
             getattr(w, "import")(r2)
             getattr(w, "import")(r3)
 
-    # write the workspace and region to the file
-    fileout.cd()
-    w.Write()
-    (ROOT.TNamed("region",args.region)).Write()
-    (ROOT.TNamed("sigtype",args.sigtype)).Write()
-    fileout.Close()
+    # Publish only after every category/function has passed validation.
+    output = os.path.abspath(files.bkgworkspacefn)
+    fd, temporary = tempfile.mkstemp(prefix=".bkgworkspace_", suffix=".root",
+                                     dir=os.path.dirname(output))
+    os.close(fd)
+    try:
+        fileout = ROOT.TFile(temporary, "RECREATE")
+        if fileout.IsZombie():
+            raise RuntimeError("Cannot create background workspace")
+        fileout.cd()
+        w.Write()
+        ROOT.TNamed("region", args.region).Write()
+        ROOT.TNamed("sigtype", args.sigtype).Write()
+        ROOT.TNamed("background_parameterization", json.dumps(reference_metadata)).Write()
+        fileout.Close()
+        os.replace(temporary, output)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)

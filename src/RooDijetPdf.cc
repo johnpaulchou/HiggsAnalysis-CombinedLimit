@@ -65,10 +65,12 @@ Double_t Roo3Dijet1Pdf::evaluate() const
 
 Double_t Roo3Dijet2Pdf::evaluate() const
 {
-  if (_sqrts <= 0.0) return 0.0;
-  const Double_t z = _x/_sqrts;
-  if (z <= 0.0) return 0.0;
-  return std::exp(_p1*std::log(z) + _p2*std::sqrt(z) + _p3*z);
+if (_sqrts <= 0.0) return 0.0;
+const double x = _x / _sqrts;
+if (x <= 0.0) return 0.0;
+
+constexpr double x0 = 0.1;
+return std::exp(_p1 * std::log(x / x0) + _p2 * (std::sqrt(x) - std::sqrt(x0)) + _p3 * (x - x0));
 }
 
 Double_t Roo3Dijet3Pdf::evaluate() const

@@ -93,13 +93,6 @@ if __name__ == "__main__":
             pdfhisttitles.append("f2")
             pdfhisttitles.append("f3")
 
-            print("p1="+str(bkgws.var("p1_bin"+str(m2pbin)+etabin).getVal()))
-            print("p2="+str(bkgws.var("p2_bin"+str(m2pbin)+etabin).getVal()))
-            print("p3="+str(bkgws.var("p3_bin"+str(m2pbin)+etabin).getVal()))
-            print("p4="+str(bkgws.var("p4_bin"+str(m2pbin)+etabin).getVal()))
-            print("p5="+str(bkgws.var("p5_bin"+str(m2pbin)+etabin).getVal()))
-            print("p6="+str(bkgws.var("p6_bin"+str(m2pbin)+etabin).getVal()))
-
             # compute S/S+B weighted histograms
             if args.drawSignal:
                 sigsum=bkgsum=0
@@ -135,7 +128,7 @@ if __name__ == "__main__":
             bkguncertaintypull=ROOT.TGraphErrors(var.getBinning().numBins())
             
             chisq=0
-            ndof=-3
+            ndof=-4
             for i in range(pull.GetN()):
                 N = datagraph.GetPointY(i)
                 errup=datagraph.GetErrorYhigh(i)

@@ -22,5 +22,6 @@ shift	      shape	  1	     -
 stretch       shape	  1	     -
 scale	      shape	  1	     -
 res	      shape	  1	     -
-p5_BIN        flatParam
-p6_BIN        flatParam
+model_bkg_f3_BIN_q1 flatParam
+model_bkg_f3_BIN_q2 flatParam
+model_bkg_f3_BIN_q3 flatParam
