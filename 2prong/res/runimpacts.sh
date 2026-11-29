@@ -61,7 +61,7 @@ declare -A r_ranges=(
 )
 
 # GoF toy count and random seed (used for each signal/mass/card combination).
-gof_toys=100
+gof_toys=300
 gof_seed=123456
 
 region=signal
@@ -73,16 +73,16 @@ for combination in eta:506 eta:1014 etaprime:514 etaprime:1007; do
 ./makebkgworkspace.py --region $region --sigtype $sigtype
 ./makesigworkspace.py --region $region --sigtype $sigtype --imass $mass
 #for card in combine1.txt combine2.txt combine3.txt; do
-for card in combine1.txt; do
+for card in combine.txt; do
   name="${sigtype}_${mass}_${card%.txt}"
 
 ./makenewcard.py --region $region --sigtype $sigtype --cardname "$card"
 text2workspace.py newcard.txt
 
-combineTool.py -M Impacts -n "$name" -d newcard.root -m 125 --robustFit 1 --stepSize 0.01 --cminDefaultMinimizerStrategy 1 --cminDefaultMinimizerPrecision 1e-8 --X-rtd MINIMIZER_freezeDisassociatedParams --X-rtd FITTER_DYN_STEP --setParameters r=0.0 --setParameterRanges "r=$r_range" --doInitialFit --saveFitResult
-combineTool.py -M Impacts -n "$name" -d newcard.root -m 125 --robustFit 1 --stepSize 0.01 --cminDefaultMinimizerStrategy 1 --cminDefaultMinimizerPrecision 1e-8 --X-rtd MINIMIZER_freezeDisassociatedParams --X-rtd FITTER_DYN_STEP --setParameters r=-0.0 --setParameterRanges "r=$r_range" --doFits
-combineTool.py -M Impacts -n "$name" -d newcard.root -m 125 --robustFit 1 --cminDefaultMinimizerStrategy 1 --cminDefaultMinimizerPrecision 1e-8 --setParameterRanges "r=$r_range" -o "impacts_${name}.json"
-plotImpacts.py -i "impacts_${name}.json" -o "impacts_${name}" --POI r
+#combineTool.py -M Impacts -n "$name" -d newcard.root -m 125 --robustFit 1 --stepSize 0.01 --cminDefaultMinimizerStrategy 1 --cminDefaultMinimizerPrecision 1e-8 --X-rtd MINIMIZER_freezeDisassociatedParams --X-rtd FITTER_DYN_STEP --setParameters r=0.0 --setParameterRanges "r=$r_range" --doInitialFit --saveFitResult
+#combineTool.py -M Impacts -n "$name" -d newcard.root -m 125 --robustFit 1 --stepSize 0.01 --cminDefaultMinimizerStrategy 1 --cminDefaultMinimizerPrecision 1e-8 --X-rtd MINIMIZER_freezeDisassociatedParams --X-rtd FITTER_DYN_STEP --setParameters r=-0.0 --setParameterRanges "r=$r_range" --doFits
+#combineTool.py -M Impacts -n "$name" -d newcard.root -m 125 --robustFit 1 --cminDefaultMinimizerStrategy 1 --cminDefaultMinimizerPrecision 1e-8 --setParameterRanges "r=$r_range" -o "impacts_${name}.json"
+#plotImpacts.py -i "impacts_${name}.json" -o "impacts_${name}" --POI r
 
 # Saturated goodness of fit: observed data, frequentist toys, and p-value plot.
 # Keep r floating, with the same range and minimizer settings as the impacts.
@@ -102,15 +102,9 @@ plotGof.py "gof_${name}.json" --statistic saturated --mass 125.0 -o "gof_${name}
 
 # Global background-only and signal+background fits, with per-channel plots.
 # Combine omits shape uncertainties if the fitted covariance is unreliable.
-postfit_dir="postfit_${name}"
-mkdir -p "$postfit_dir"
-combine -M FitDiagnostics newcard.root -m 125 -n "_postfit_${name}" \
-  --out "$postfit_dir" --plots \
-  --saveShapes --saveWithUncertainties --saveNormalizations \
-  --robustFit 1 --stepSize 0.01 --cminDefaultMinimizerStrategy 1 \
-  --X-rtd MINIMIZER_freezeDisassociatedParams \
-  --setParameters r=0.0 --setParameterRanges "r=$r_range" \
-  > "$postfit_dir/fit.log" 2>&1
+#postfit_dir="postfit_${name}"
+#mkdir -p "$postfit_dir"
+#combine -M FitDiagnostics newcard.root -m 125 -n "_postfit_${name}" --out "$postfit_dir" --plots --saveShapes --saveWithUncertainties --saveNormalizations --robustFit 1 --stepSize 0.01 --cminDefaultMinimizerStrategy 1 --X-rtd MINIMIZER_freezeDisassociatedParams --setParameters r=0.0 --setParameterRanges "r=$r_range"  > "$postfit_dir/fit.log" 2>&1
 done
 done
 
