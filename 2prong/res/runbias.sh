@@ -1,8 +1,8 @@
 #!/bin/bash
 # Host-shell examples (imass is the grid INDEX, not a mass in GeV):
-# ./runbias2.sh --plan
-# nohup ./runbias2.sh --sigtype eta --imass 506 --inject 0 1 --toys 100 > bias.log 2>&1 < /dev/null &
-# ./runbias2.sh --generate 1 --inject 0.5 --toys 100
+# ./runbias.sh --plan
+# nohup ./runbias.sh --sigtype eta --imass 506 --inject 0 1 --toys 100 > bias.log 2>&1 < /dev/null &
+# ./runbias.sh --generate 1 --inject 0.5 --toys 100
 # Generate from each fixed function; fit combine.txt with floating discrete indices.
 # Default: profile experimental nuisances; --nuisances freeze is a conditional diagnostic.
 set -euo pipefail
@@ -13,7 +13,7 @@ ulimit -u "${RUNBIAS_MAX_PROCESSES:-256}"
 source_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)
 if [[ ${1:-} != --inside ]]; then
   if [[ -n ${APPTAINER_CONTAINER:-}${SINGULARITY_CONTAINER:-} ]]; then
-    echo 'Launch runbias2.sh from the host shell, outside an existing container.' >&2
+    echo 'Launch runbias.sh from the host shell, outside an existing container.' >&2
     exit 2
   fi
   release=${source_dir%/src/*}
@@ -84,7 +84,7 @@ else:
  parent=source/'bias_runs';parent.mkdir(exist_ok=True)
  out=pathlib.Path(tempfile.mkdtemp(prefix=datetime.datetime.now().strftime('%Y%m%d_%H%M%S_'),dir=str(parent)))
 print('OUTPUT',out,flush=True)
-for name in ('runbias2.sh','files.py','makebkgworkspace.py','makesigworkspace.py','makenewcard.py','combine.txt','combine1.txt','combine2.txt','combine3.txt'):
+for name in ('runbias.sh','files.py','makebkgworkspace.py','makesigworkspace.py','makenewcard.py','combine.txt','combine1.txt','combine2.txt','combine3.txt'):
  shutil.copy2(str(source/name),str(out/name))
 for name in ('common','input'):(out/name).symlink_to((source/name).resolve(),target_is_directory=True)
 manifest=dict(settings={k:str(v) if isinstance(v,pathlib.Path) else v for k,v in vars(a).items()},pairs=pairs,commands=[],ensembles=[])
